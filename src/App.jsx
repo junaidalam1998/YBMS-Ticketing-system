@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from './supabaseClient';
 import Login from './components/Login';
+import ProfileSetup from './components/ProfileSetup';
 import NewTicketModal from './components/NewTicketModal';
 import TicketDetail from './components/TicketDetail';
 import {
@@ -51,6 +52,9 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+
   const [tickets, setTickets] = useState([]);
   const [loadingTickets, setLoadingTickets] = useState(false);
   const [ticketsError, setTicketsError] = useState(null);
@@ -60,6 +64,31 @@ export default function App() {
   const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
 
+  const fetchProfile = useCallback(async (userId) => {
+    if (!userId) {
+      setProfile(null);
+      return;
+    }
+
+    setProfileLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('id, email, full_name, role')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (error) {
+        console.error('Failed to load profile:', error.message);
+        setProfile(null);
+      } else {
+        setProfile(data || null);
+      }
+    } finally {
+      setProfileLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let mounted = true;
 
@@ -67,6 +96,9 @@ export default function App() {
       if (!mounted) return;
       setSession(currentSession);
       setAuthLoading(false);
+      if (currentSession?.user?.id) {
+        fetchProfile(currentSession.user.id);
+      }
     });
 
     const {
@@ -75,9 +107,12 @@ export default function App() {
       if (!mounted) return;
       setSession(nextSession);
       setAuthLoading(false);
-      if (!nextSession) {
+      if (!nextSession?.user) {
         setSelectedTicketId(null);
         setTickets([]);
+        setProfile(null);
+      } else {
+        fetchProfile(nextSession.user.id);
       }
     });
 
@@ -85,10 +120,10 @@ export default function App() {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [fetchProfile]);
 
   const fetchTickets = useCallback(async () => {
-    if (!session?.user) return;
+    if (!session?.user || !profile?.full_name || !profile?.role) return;
     setLoadingTickets(true);
     setTicketsError(null);
 
@@ -108,13 +143,13 @@ export default function App() {
     } finally {
       setLoadingTickets(false);
     }
-  }, [session?.user]);
+  }, [session?.user, profile?.full_name, profile?.role]);
 
   useEffect(() => {
-    if (session?.user) {
+    if (session?.user && profile?.full_name && profile?.role) {
       fetchTickets();
     }
-  }, [session?.user, fetchTickets]);
+  }, [session?.user, profile?.full_name, profile?.role, fetchTickets]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -171,7 +206,7 @@ export default function App() {
     [tickets]
   );
 
-  if (authLoading) {
+  if (authLoading || (session?.user && profileLoading)) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600">
@@ -186,7 +221,17 @@ export default function App() {
     return <Login />;
   }
 
-  const userEmail = session.user.email || '';
+  if (!profile?.full_name || !profile?.role) {
+    return (
+      <ProfileSetup
+        user={session.user}
+        onProfileSaved={(savedProfile) => setProfile(savedProfile)}
+      />
+    );
+  }
+
+  const userFullName = profile.full_name;
+  const userRole = profile.role;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -202,7 +247,7 @@ export default function App() {
                 YBMS Incident Log
               </h1>
               <p className="hidden sm:block text-xs text-slate-400 mt-1 truncate">
-                {userEmail}
+                {userFullName} · {userRole}
               </p>
             </div>
           </div>
@@ -256,7 +301,8 @@ export default function App() {
               ticket={selectedTicket}
               onBack={() => setSelectedTicketId(null)}
               onUpdate={fetchTickets}
-              userEmail={userEmail}
+              userFullName={userFullName}
+              userRole={userRole}
             />
           </div>
         ) : (
@@ -453,7 +499,8 @@ export default function App() {
           setActiveTab('active');
           fetchTickets();
         }}
-        userEmail={userEmail}
+        userFullName={userFullName}
+        userRole={userRole}
       />
     </div>
   );

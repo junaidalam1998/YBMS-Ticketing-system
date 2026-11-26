@@ -1,18 +1,51 @@
 import React, { useState } from 'react';
 import { supabase } from '../supabaseClient';
-import { X, AlertTriangle, Loader2, MapPin, Building2, FileText } from 'lucide-react';
+import {
+  X,
+  AlertTriangle,
+  Loader2,
+  MapPin,
+  Building2,
+  FileText,
+  Camera,
+} from 'lucide-react';
 
-export default function NewTicketModal({ isOpen, onClose, onTicketCreated, userEmail }) {
+function buildUniquePhotoPath(file) {
+  const extFromName = file?.name?.split('.').pop()?.toLowerCase() || '';
+  const extFromType = file?.type?.split('/').pop()?.toLowerCase() || 'jpg';
+  const ext = (extFromName || extFromType).replace(/[^a-z0-9]/g, '') || 'jpg';
+  const randomPart =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return `tickets/${Date.now()}-${randomPart}.${ext}`;
+}
+
+export default function NewTicketModal({
+  isOpen,
+  onClose,
+  onTicketCreated,
+  userFullName,
+  userRole,
+}) {
   const [siteName, setSiteName] = useState('');
   const [unitZone, setUnitZone] = useState('');
   const [title, setTitle] = useState('');
   const [severity, setSeverity] = useState('High');
   const [description, setDescription] = useState('');
+  const [photoFile, setPhotoFile] = useState(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
   if (!isOpen) return null;
+
+  const reporterLabel = userFullName
+    ? userRole
+      ? `${userFullName} (${userRole})`
+      : userFullName
+    : 'Staff';
 
   const resetForm = () => {
     setSiteName('');
@@ -20,6 +53,8 @@ export default function NewTicketModal({ isOpen, onClose, onTicketCreated, userE
     setTitle('');
     setSeverity('High');
     setDescription('');
+    setPhotoFile(null);
+    setFileInputKey((k) => k + 1);
     setError(null);
   };
 
@@ -27,6 +62,11 @@ export default function NewTicketModal({ isOpen, onClose, onTicketCreated, userE
     if (submitting) return;
     resetForm();
     onClose?.();
+  };
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    setPhotoFile(file);
   };
 
   const handleSubmit = async (e) => {
@@ -42,6 +82,29 @@ export default function NewTicketModal({ isOpen, onClose, onTicketCreated, userE
     setSubmitting(true);
 
     try {
+      let photoUrl = null;
+
+      if (photoFile) {
+        const filePath = buildUniquePhotoPath(photoFile);
+        const { error: uploadError } = await supabase.storage
+          .from('incident-photos')
+          .upload(filePath, photoFile, {
+            contentType: photoFile.type || undefined,
+            upsert: false,
+          });
+
+        if (uploadError) {
+          setError(uploadError.message || 'Could not upload photo proof.');
+          return;
+        }
+
+        const {
+          data: { publicUrl },
+        } = supabase.storage.from('incident-photos').getPublicUrl(filePath);
+
+        photoUrl = publicUrl || null;
+      }
+
       const { error: insertError } = await supabase.from('tickets').insert([
         {
           site_name: trimmedSiteName,
@@ -49,8 +112,9 @@ export default function NewTicketModal({ isOpen, onClose, onTicketCreated, userE
           title: title.trim(),
           severity,
           description: description.trim(),
+          photo_url: photoUrl,
           status: 'Open',
-          created_by: userEmail || '',
+          created_by: reporterLabel,
         },
       ]);
 
@@ -87,7 +151,8 @@ export default function NewTicketModal({ isOpen, onClose, onTicketCreated, userE
               Log New Incident
             </h2>
             <p className="text-xs text-slate-500">
-              Reporting as <span className="font-medium text-slate-700">{userEmail}</span>
+              Reporting as{' '}
+              <span className="font-medium text-slate-700">{reporterLabel}</span>
             </p>
           </div>
           <button
@@ -237,6 +302,50 @@ export default function NewTicketModal({ isOpen, onClose, onTicketCreated, userE
             </div>
           </div>
 
+          {/* Optional Photo Proof */}
+          <div>
+            <label
+              htmlFor="incident_photo"
+              className="block text-sm font-medium text-slate-700 mb-1"
+            >
+              Photo Proof <span className="text-slate-400 font-normal">(optional)</span>
+            </label>
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="incident_photo"
+                className="flex-1 flex items-center gap-2.5 rounded-lg border border-dashed border-slate-300 bg-slate-50/70 hover:bg-slate-100/70 px-3.5 py-2.5 text-sm text-slate-700 cursor-pointer transition-colors"
+              >
+                <Camera className="h-4 w-4 text-slate-500 shrink-0" />
+                <span className="truncate">
+                  {photoFile ? photoFile.name : 'Capture or choose photo'}
+                </span>
+              </label>
+              {photoFile && !submitting && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhotoFile(null);
+                    setFileInputKey((k) => k + 1);
+                  }}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            <input
+              key={fileInputKey}
+              id="incident_photo"
+              name="incident_photo"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              disabled={submitting}
+              onChange={handlePhotoChange}
+              className="sr-only"
+            />
+          </div>
+
           {/* Footer Actions */}
           <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 border-t border-slate-100">
             <button
@@ -255,7 +364,7 @@ export default function NewTicketModal({ isOpen, onClose, onTicketCreated, userE
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Submitting...
+                  {photoFile ? 'Uploading & Saving...' : 'Submitting...'}
                 </>
               ) : (
                 <>

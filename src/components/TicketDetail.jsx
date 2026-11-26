@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Loader2,
   FileCheck2,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 const SEVERITY_STYLES = {
@@ -37,7 +38,13 @@ function formatDateTime(isoString) {
   });
 }
 
-export default function TicketDetail({ ticket, onBack, onUpdate, userEmail }) {
+export default function TicketDetail({
+  ticket,
+  onBack,
+  onUpdate,
+  userFullName,
+  userRole,
+}) {
   const [updates, setUpdates] = useState([]);
   const [loadingUpdates, setLoadingUpdates] = useState(true);
   const [updatesError, setUpdatesError] = useState(null);
@@ -52,6 +59,12 @@ export default function TicketDetail({ ticket, onBack, onUpdate, userEmail }) {
 
   const [actionError, setActionError] = useState(null);
   const [actionSuccess, setActionSuccess] = useState(null);
+
+  const authorLabel = userFullName
+    ? userRole
+      ? `${userFullName} (${userRole})`
+      : userFullName
+    : 'Staff';
 
   const fetchUpdates = useCallback(async () => {
     if (!ticket?.id) return;
@@ -101,7 +114,7 @@ export default function TicketDetail({ ticket, onBack, onUpdate, userEmail }) {
       const { error } = await supabase.from('ticket_updates').insert([
         {
           ticket_id: ticket.id,
-          author_email: userEmail || '',
+          author_email: authorLabel,
           update_text: trimmed,
         },
       ]);
@@ -258,6 +271,27 @@ export default function TicketDetail({ ticket, onBack, onUpdate, userEmail }) {
           </div>
         )}
 
+        {ticket.photo_url && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <ImageIcon className="h-3.5 w-3.5 text-slate-400" />
+              Attached Photo Proof
+            </div>
+            <a
+              href={ticket.photo_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block rounded-xl overflow-hidden border border-slate-200 bg-slate-100"
+            >
+              <img
+                src={ticket.photo_url}
+                alt={`Incident photo for ${ticket.title || `ticket #${ticket.id}`}`}
+                className="w-full max-h-96 object-cover"
+              />
+            </a>
+          </div>
+        )}
+
         {ticket.status === 'Resolved' && ticket.resolution_summary && (
           <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-4 space-y-1">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-800">
@@ -343,7 +377,7 @@ export default function TicketDetail({ ticket, onBack, onUpdate, userEmail }) {
           />
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs text-slate-400 truncate">
-              Posting as {userEmail}
+              Posting as {authorLabel}
             </span>
             <button
               type="submit"
