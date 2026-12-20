@@ -1,9 +1,9 @@
 # YBMS Progress
 
-Status of the live app versus the V3 Enterprise System of Record roadmap.  
+Status of the live app versus the V3 internal company incident paper trail.  
 Checked items are present in the current repository files unless a note says otherwise.
 
-Last scanned: 20 December 2026  
+Last scanned: 21 December 2026  
 Live commits: `c34ac3a` (V1 MVP), `66c6910` (V2)  
 Live backend: Supabase project YBMS DBMS (`rardwjyrsddaqbzciwou`)
 
@@ -17,6 +17,8 @@ Live backend: Supabase project YBMS DBMS (`rardwjyrsddaqbzciwou`)
 - [x] Session restore and auth-state listener (`src/App.jsx`)
 - [x] Sign out from the header
 - [x] Auth gate: unauthenticated users only see Login
+- [x] Demo workspace on the login screen for sample data without a staff password (`src/lib/demoMode.js`, `src/lib/demoStore.js`)
+- [x] Session persists in `localStorage` and survives browser tab switches
 - [x] Incident feed loaded from `tickets` ordered by `created_at` descending
 - [x] Active Crises vs Resolved Archive tabs with live counts
 - [x] Search by title, unit/zone, site name, and ticket id
@@ -41,6 +43,7 @@ Live backend: Supabase project YBMS DBMS (`rardwjyrsddaqbzciwou`)
 - [x] Profile fields: full name + role (`Building Manager`, `Caretaker`, `Technician`, `Admin`)
 - [x] `profiles` read in `App.jsx` and upsert in `ProfileSetup.jsx`
 - [x] Header shows staff full name and role
+- [x] Header shows the signed-in company name
 - [x] Reporter / timeline author stamp uses `Full Name (Role)`
 - [x] Optional photo proof on create (`accept="image/*"`, camera capture)
 - [x] Upload to Storage bucket `incident-photos` with unique `tickets/…` object path
@@ -68,73 +71,63 @@ Inspected with Supabase MCP against YBMS DBMS.
 - [x] Document existing RLS policies on `profiles`, `tickets`, `ticket_updates`, and `storage.objects`
 - [x] Confirm `public.sites` had RLS enabled and **no policies**
 - [x] Apply migration `enable_sites_rls_authenticated_staff` (`20261220175247`)
-- [x] Enable RLS on `sites` and allow authenticated staff to SELECT, INSERT, and UPDATE
+- [x] Apply migration `sites_rls_authenticated_read_insert` (`20261220175758`)
+- [x] Enable RLS on `sites` and allow authenticated users to SELECT and INSERT
 - [x] Re-check advisors: `sites` “RLS Enabled No Policy” finding cleared
-- [x] Rewrite `/docs/DATABASE_SCHEMA.md` from the live database
-- [ ] Build a V2/V3 UI that reads and writes `public.sites` instead of free-text site names only
-- [ ] Use unused live columns `tickets.site_id` and `tickets.assigned_to` in the client
+- [x] Verify `/docs/DATABASE_SCHEMA.md` against the live database
+- [x] Build a V2/V3 UI that reads and writes `public.sites` instead of free-text site names only
+- [x] Use unused live column `tickets.site_id` in the client
+- [x] Use unused live column `tickets.assigned_to` in the client — written when a vendor is dispatched
 
 ---
 
-## V3.0 — Enterprise System of Record
+## V3.0 — Internal company incident paper trail
 
 Work these slices in order. After each slice: ship SQL in the Supabase editor, update `/docs/DATABASE_SCHEMA.md`, and check the slice off here.
 
-### Slice 1 — QR-Linked Asset & Equipment Registry
+### Slice 1 — Company Isolation
 
-- [ ] Design `assets` (and related site/location fields) with archive status, no hard delete
-- [ ] Reuse live `public.sites` (`id`, `name`, `location`) as the site root for assets and tickets
-- [ ] SQL migration + RLS for the asset registry
-- [ ] Asset list, create, and detail screens matching the V2 design system
-- [ ] Unique QR code per asset that opens the asset record on a phone
-- [ ] Link incidents to assets (create flow + ticket detail)
-- [ ] Search / history by asset identity
-- [ ] Update `/docs/DATABASE_SCHEMA.md` and this file
-
-### Slice 2 — External Vendor Dispatch Magic Links
-
-- [ ] Vendor directory with deactivate/archive status, no hard delete
-- [ ] SQL migration + RLS for vendors and dispatch records
-- [ ] Dispatch an incident to a vendor from ticket detail
-- [ ] Time-bounded, revocable magic link for a limited vendor job view
-- [ ] Vendor timeline notes and photo proof without full staff access
-- [ ] Staff retain resolution ownership; vendor actions appear on the incident record
-- [ ] Update `/docs/DATABASE_SCHEMA.md` and this file
-
-### Slice 3 — Immutable Audit Logs & PDF Incident Dossiers
-
-- [ ] Append-only `audit_logs` (or equivalent); application never updates or deletes rows
-- [ ] Record actor, timestamp, entity, action, and payload summary for record-relevant events
-- [ ] SQL migration + RLS (insert/select only for authorized staff)
-- [ ] PDF Incident Dossier: facts, photos, timeline, resolution, asset, vendor activity, costs, audit excerpt
-- [ ] Audit the dossier generation event
-- [ ] Update `/docs/DATABASE_SCHEMA.md` and this file
-
-### Slice 4 — Repair Cost & Warranty Ledger
-
-- [ ] Cost lines linked to incidents and/or assets (labor, parts, invoice, tax, currency, date, vendor)
-- [ ] Warranty records on assets (provider, coverage window, terms, claim status)
-- [ ] Flag in-warranty repairs
-- [ ] Corrections via reversing/adjusting entries or status — no silent deletes
-- [ ] Totals on asset history and incident dossier
-- [ ] Extend authorized exports to include cost fields
-- [ ] SQL migration + RLS
-- [ ] Update `/docs/DATABASE_SCHEMA.md` and this file
-
-### Slice 5 — Admin-Provisioned Multi-Tenant Organizations
-
-- [ ] Organizations as tenant root; staff membership per organization
-- [ ] Tenant-scope tickets, assets, vendors, costs, photos, and audit logs
+- [x] Enable RLS on `sites`
+- [x] `organizations` table (`id`, `name`, `created_at`)
+- [x] `org_id` on `profiles`, `sites`, and `tickets`, with existing rows backfilled to `YBMS Operations`
+- [x] RLS so only authenticated staff in the same `org_id` can view sites and view or log tickets (`org_isolate_sites_and_tickets`, `20261220183414`)
+- [x] Header shows the signed-in company name
+- [x] Update `/docs/DATABASE_SCHEMA.md` and this file
 - [ ] Admin provisioning of organizations and staff — no public self-serve signup
-- [ ] RLS (and Storage policies) fail closed across tenants
 - [ ] Organization offboarding archives the tenant and retains history
-- [ ] SQL migration
-- [ ] Update `/docs/DATABASE_SCHEMA.md` and this file
+
+### Slice 2 — Role Permissions
+
+- [ ] Caretakers and technicians can log incidents and post timeline updates
+- [ ] Building Managers and Admins can resolve incidents
+- [ ] Admins can manage staff membership inside their company
+- [ ] UI hides actions the signed-in role cannot perform
+- [ ] Postgres policies enforce the same role limits
+
+### Slice 3 — Unchangeable Audit Logs & PDF Export
+
+- [x] Append-only `audit_logs`; application never updates or deletes rows
+- [x] Record actor, timestamp, entity, action, and payload summary for record-relevant events
+- [x] SQL migration + RLS (insert/select only for authorized staff) (`create_append_only_audit_logs`, `20261220180927`)
+- [x] Ticket trigger logs changes to `status`, `severity`, `assigned_to`, and `resolution_summary`
+- [x] Chronological System Paper Trail at the bottom of ticket detail
+- [x] Print / Save Official PDF button for managers to archive or share the incident record
+- [x] Audit the dossier generation event (`dossier_exported`)
+- [x] Reaffirm append-only RLS and the ticket change trigger (`permanent_paper_trail_audit_logs`, `20261220183635`)
+- [x] Update `/docs/DATABASE_SCHEMA.md` and this file
+
+### Slice 4 — Real-Time Office Sync
+
+- [ ] Company-scoped Realtime subscription on the incident feed, ticket detail, and timeline
+- [ ] A ticket created or updated by one staff member appears for other staff in the same company without a manual refresh
+- [ ] Sync respects company isolation and role permissions
+- [ ] Dropped connections recover by reloading the current company feed
 
 ### V3 close-out
 
-- [x] Re-scan live database and confirm `/docs/DATABASE_SCHEMA.md` matches production (20 December 2026)
-- [ ] Re-scan again after each V3 slice and confirm `/docs/DATABASE_SCHEMA.md` still matches production
+- [x] Re-scan live database and confirm `/docs/DATABASE_SCHEMA.md` matches production (21 December 2026)
+- [x] Re-scan after company isolation and confirm `/docs/DATABASE_SCHEMA.md` still matches production (21 December 2026)
+- [ ] Re-scan again after each remaining V3 slice and confirm `/docs/DATABASE_SCHEMA.md` still matches production
 - [ ] Confirm `/docs/DESIGN_SYSTEM.md` still matches new screens
 - [ ] Confirm `/docs/PRD.md` V3 acceptance criteria are met
 
@@ -147,6 +140,9 @@ Work these slices in order. After each slice: ship SQL in the Supabase editor, u
 - [ ] ~~Public self-serve trial signup~~ — **Out of Scope**
 - [ ] ~~Resident consumer app~~ — **Out of Scope**
 - [ ] ~~Generic helpdesk chat product~~ — **Out of Scope**
+- [ ] ~~Asset and equipment registries~~ — **Out of Scope**
+- [ ] ~~Vendor directories and vendor magic links~~ — **Out of Scope**
+- [ ] ~~CapEx, repair-cost, and warranty dashboards~~ — **Out of Scope**
 
 ---
 

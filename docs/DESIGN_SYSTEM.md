@@ -20,6 +20,7 @@ New V3 screens should reuse these tokens so the product stays visually consisten
 | Token | Live usage |
 |---|---|
 | Product name in UI | **YBMS Incident Log** (header), **YBMS** (login) |
+| Company name in header | Amber subtitle under the product name (`text-amber-200/90`) |
 | Mood | Internal operations console: slate neutrals, amber accent, high-contrast status color |
 | Page background | `bg-slate-50` |
 | Primary text | `text-slate-900` |
@@ -181,6 +182,8 @@ Login also adds:
 ```
 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900
 ```
+
+The login card includes a secondary **Try the demo workspace** button (`border-slate-300`, white fill) under Sign In. Demo mode shows an amber banner: `bg-amber-50 border-amber-200 text-amber-900`.
 
 ### Primary accent (header create)
 
@@ -430,6 +433,7 @@ Default icon size is `h-4 w-4`. Larger marks: header logo `h-5 w-5`, auth logo `
 | `Building2`, `FileText`, `Camera` | New ticket modal |
 | `ArrowLeft`, `User`, `Send`, `FileCheck2`, `Image` | Ticket detail |
 | `Download`, `Calendar` | ExportReport |
+| `ScrollText`, `FileDown` | System Paper Trail, official PDF |
 
 Icon color defaults to the surrounding text, or `text-slate-400` when used as a field adornment.
 
@@ -437,7 +441,7 @@ Icon color defaults to the surrounding text, or `text-slate-400` when used as a 
 
 ## 10. Copy and labeling patterns
 
-- Product voice is operational: “Log Crisis”, “Active Crises”, “Resolved Archive”, “Incident Timeline”, “Photo Proof”
+- Product voice is operational: “Log Crisis”, “Active Crises”, “Resolved Archive”, “Incident Timeline”, “Photo Proof”, “System Paper Trail”, “Print / Save Official PDF”
 - Reporter stamp: `{full_name} ({role})`
 - Ticket reference: `#{id}`
 - Required fields marked with `*` in `text-red-500`

@@ -1,42 +1,42 @@
 # YBMS Product Requirements Document
 
-**Product:** YBMS — Incident Log today; Enterprise System of Record in V3  
-**Audience:** Large property management firms and commercial home-service operators (HVAC, MEP, facility maintenance)  
-**Live version documented here:** V2.0 (repository `main`, commits `c34ac3a` V1 MVP and `66c6910` V2)  
+**Product:** YBMS — internal company incident paper trail  
+**Audience:** Property management firms and commercial facility operators that need a durable staff record of site incidents  
+**Live version documented here:** V2.0 complete; V3.0 in progress  
 **Live backend:** Supabase project YBMS DBMS (`rardwjyrsddaqbzciwou`)  
-**Document date:** 20 December 2026
+**Document date:** 21 December 2026
 
-YBMS is an operational **System of Record**: long-term incident history, physical asset lifecycle, vendor accountability, and compliance. It is an internal staff system. Generic helpdesk chat and self-serve SaaS billing are outside the product.
+YBMS is an **internal company incident paper trail**. Staff log what happened, who reported it, what was done, and how it closed. The V3 product is limited to company isolation, role permissions, unchangeable audit logs with PDF export, and real-time office sync. Generic helpdesk chat, self-serve SaaS billing, asset registries, vendor magic links, and CapEx dashboards are outside this roadmap.
 
 ---
 
 ## 1. Problem
 
-Building staff currently log site failures (pumps, lifts, generators, electrical, water) and need a durable record of:
+Building staff log site failures (pumps, lifts, generators, electrical, water) and need a durable record of:
 
 - What happened, where, and how severe it was
 - Who reported it and what field updates followed
 - Photo proof from the site
 - How it was resolved, including root cause
 
-V1 and V2 delivered that incident log. V3 expands the same record into assets, vendors, immutable audit history, cost/warranty, and multi-tenant organizations.
+V1 and V2 delivered that incident log for a single staff group. V3 turns the same log into a company-scoped paper trail: each firm sees only its own sites and tickets, roles limit what staff can do, history cannot be quietly rewritten, and the office feed stays current without a manual refresh.
 
 ---
 
 ## 2. Users and roles
 
-Live V2 roles, chosen during Profile Setup:
+Live roles, chosen during Profile Setup:
 
 | Role | Intended use |
 |---|---|
 | Building Manager | Site oversight, incident logging, resolution |
 | Caretaker | On-site reporting and updates |
 | Technician | Field diagnosis and repair notes |
-| Admin | Staff administration (role label only in V2; no separate admin console yet) |
+| Admin | Staff administration and company membership |
 
-Access is **admin-provisioned staff login**. The login screen has no public registration.
+Access is **admin-provisioned staff login**. The login screen has no public registration. A local demo workspace is available for walkthroughs; it uses sample data on the device and does not write to the live operations record.
 
-V2 stores role on `profiles` and stamps it onto tickets and timeline notes. It does not yet hide screens by role.
+V2 stores role on `profiles` and stamps it onto tickets and timeline notes. V3 uses that role to restrict actions. Screens are not yet fully role-gated until the Role Permissions slice ships.
 
 ---
 
@@ -115,10 +115,10 @@ Git: `66c6910` — *V2: Added photo uploads, staff profiles, and monthly CSV rep
 ### 4.4 What V2 did not change
 
 - Still a single-tenant incident log
-- No asset registry, vendors, costs, warranties, PDF dossiers, or organizations
+- No company isolation, role-gated screens, PDF dossiers, or live office sync
 - No hard deletes
 - `In Progress` badge styles exist; no control writes that status
-- Create-ticket still stores a free-text `site_name`; the live `sites` table is unused by the UI
+- Create-ticket still stores a free-text `site_name`; the live `sites` table is unused by the V2 UI
 
 ### 4.5 Live database facts that V2 does not yet use
 
@@ -126,10 +126,10 @@ Inspected from the live YBMS DBMS project:
 
 - Table `public.sites` (`id`, `name`, `location`) with `tickets.site_id` foreign key
 - Ticket column `assigned_to`
-- `sites` RLS is enabled; authenticated staff can SELECT / INSERT / UPDATE after migration `enable_sites_rls_authenticated_staff`
+- `sites` RLS is enabled
 - Storage bucket `incident-photos` is public, 500 KB max, jpeg/png/webp/gif only
 
-These objects are documented in `/docs/DATABASE_SCHEMA.md`. Wiring the UI to `sites` is V3 registry work, not a completed V2 feature.
+These objects are documented in `/docs/DATABASE_SCHEMA.md`.
 
 ---
 
@@ -142,7 +142,6 @@ In scope today:
 - Create, list, search, inspect, update, and resolve incidents
 - Optional photo proof
 - CSV export logic (unmounted)
-- Live `sites` table with authenticated read/write RLS (no UI yet)
 
 Out of scope today:
 
@@ -154,88 +153,73 @@ Out of scope today:
 
 ---
 
-## 6. V3.0 — Enterprise System of Record
+## 6. V3.0 — Internal company incident paper trail
 
-V3 keeps the V2 incident log as the operational core and adds five enterprise slices. Each slice must preserve audit integrity: **no hard-delete of tickets, assets, or logs**. Use status states such as `Archived`, `Invalid`, and `Resolved`.
+V3 keeps the V2 incident log as the operational core and adds four slices. Each slice must preserve audit integrity: **no hard-delete of tickets, timeline rows, or logs**. Use status states such as `Archived`, `Invalid`, and `Resolved`.
 
 Stack remains locked: React (Vite, JSX), Tailwind CSS v4, lucide-react, Supabase.
 
-### 6.1 QR-Linked Asset & Equipment Registry
+### 6.1 Company Isolation
 
-**Goal:** Every maintainable physical asset is a durable record, not a free-text unit/zone string.
-
-Requirements:
-
-- Registry of equipment (pumps, lifts, generators, HVAC plant, electrical panels, and similar)
-- Reuse or extend the live `public.sites` table (`id`, `name`, `location`) instead of free-text `tickets.site_name` alone
-- Fields sufficient for lifecycle tracking: identity, site, location/zone, category, manufacturer/model, serial, install date, status
-- Unique QR code per asset that opens the asset record (and recent incident history) on a phone
-- Ability to link a new or existing incident to an asset
-- Asset status changes are recorded; assets are archived, never deleted
-- Feed/search can find incidents by asset identity as well as site and unit/zone
-
-Success: a technician can scan a QR code on site and see the asset’s identity and incident history without typing a unit name.
-
-### 6.2 External Vendor Dispatch Magic Links
-
-**Goal:** Outside contractors can receive a job, update progress, and leave evidence without becoming full staff users.
+**Goal:** One deployment can hold more than one operating company, and staff only see their own paper trail.
 
 Requirements:
 
-- Vendor directory (company, trade, contact, status)
-- Dispatch an incident to a vendor
-- Time-bounded **magic link** that opens a limited vendor view of that job
-- Vendor can post status notes and photo proof through the link
-- Staff retain ownership of resolution; vendor actions appear on the incident timeline
-- Links expire and can be revoked; vendor access never grants the full staff console
-- Vendor records are deactivated/archived, never hard-deleted
+- `organizations` as the company root (`id`, `name`, `created_at`)
+- `profiles`, `sites`, and `tickets` carry `org_id` referencing `organizations.id`
+- Existing rows are backfilled into a default company
+- Row Level Security is enabled on `sites`
+- Only authenticated staff whose `profiles.org_id` matches the row can view sites and view or log tickets
+- Cross-company reads and writes fail closed
+- The signed-in company name appears in the app header
+- No public self-serve signup; admins provision staff into a company
 
-Success: a manager can dispatch a lift contractor and later prove who was sent, when, and what the vendor reported.
+Success: Firm A staff never see Firm B sites or tickets, and every staff session shows the company they belong to.
 
-### 6.3 Immutable Audit Logs & PDF Incident Dossiers
+### 6.2 Role Permissions
+
+**Goal:** The same company log is usable by managers, caretakers, technicians, and admins without giving every role the same powers.
+
+Requirements:
+
+- Roles remain `Building Manager`, `Caretaker`, `Technician`, and `Admin`
+- Caretakers and technicians can log incidents and post timeline updates
+- Building Managers and Admins can resolve incidents and correct resolution notes
+- Admins can manage staff membership inside their company
+- UI hides actions the signed-in role cannot perform
+- Postgres policies enforce the same limits so a crafted client request cannot bypass the screen
+- Role is still stamped on tickets and timeline notes as `Full Name (Role)`
+
+Success: a caretaker can open and update a crisis, and only a manager or admin can close it.
+
+### 6.3 Unchangeable Audit Logs + PDF Export
 
 **Goal:** Compliance-grade history that cannot be quietly rewritten, plus a shareable incident packet.
 
 Requirements:
 
-- Append-only audit log for security- and record-relevant events (create, status change, assignment, vendor dispatch, resolution, asset edits, cost entries, membership changes)
-- Each entry stores actor, timestamp, entity, action, and before/after or payload summary
+- Append-only audit log for record-relevant events (create, status change, assignment, resolution, membership changes)
+- Each entry stores actor, timestamp, entity, action, and payload summary
 - Audit rows are never updated or deleted from the application
-- **PDF Incident Dossier** for a single ticket: header facts, photo proof, timeline, resolution, linked asset, vendor activity, costs if present, and audit excerpt
+- **PDF Incident Dossier** for a single ticket: header facts, photo proof, timeline, resolution, and audit excerpt
 - Dossier generation is itself an audited event
-- Existing timeline notes remain; audit log is the system-level trail beside them
+- Existing timeline notes remain; the audit log is the system-level trail beside them
 
 Success: an owner or inspector can download a dossier and reconcile it against an immutable event log.
 
-### 6.4 Repair Cost & Warranty Ledger
+### 6.4 Real-Time Office Sync
 
-**Goal:** Tie money and warranty coverage to the same incident and asset record.
-
-Requirements:
-
-- Cost lines on an incident and/or asset: labor, parts, vendor invoice, tax, currency, date, vendor
-- Warranty records on assets: provider, coverage start/end, terms, claim status
-- Flag when a repair falls inside warranty
-- Ledger entries are corrected by reversing/adjusting entries or status, not by silent deletion
-- Totals visible on asset history and incident dossier
-- Monthly operational export extends beyond V2 CSV to include cost fields where authorized
-
-Success: management can answer what a recurring pump failure has cost and whether warranty should have covered the last repair.
-
-### 6.5 Admin-Provisioned Multi-Tenant Organizations
-
-**Goal:** One deployment can serve multiple property-management firms or operating companies with hard data isolation.
+**Goal:** The office feed stays current while field staff log and update incidents.
 
 Requirements:
 
-- `organizations` (or equivalent) as the tenant root
-- Staff membership belongs to an organization; tickets, assets, vendors, costs, and audit logs are tenant-scoped
-- Admins provision organizations and invite/create staff; **no public self-serve signup**
-- Row Level Security enforces tenant isolation in Postgres and Storage
-- Cross-tenant reads/writes fail closed
-- Organization offboarding archives the tenant; operational history is retained
+- The incident feed, ticket detail, and timeline subscribe to company-scoped changes
+- A ticket created or updated by one staff member appears for other signed-in staff in the same company without a manual refresh
+- Sync respects company isolation and role permissions
+- A dropped connection recovers by reloading the current company feed
+- Demo mode may stay local; live staff sessions use Supabase Realtime
 
-Success: Firm A staff never see Firm B sites, assets, vendors, or dossiers.
+Success: a manager in the office sees a caretaker’s new crisis and later resolution without reloading the page.
 
 ---
 
@@ -243,13 +227,16 @@ Success: Firm A staff never see Firm B sites, assets, vendors, or dossiers.
 
 The following are **Out of Scope** for V3 and must not be designed or built as part of this roadmap:
 
+- **Asset and equipment registries**, including QR stickers and asset lifecycle screens
+- **Vendor directories and vendor magic links**
+- **CapEx, repair-cost, and warranty dashboards**
 - **Generic self-serve billing**
 - **Stripe** (or any payment processor) checkout, subscriptions, customer portal, invoices-as-SaaS, metered billing, or plan upgrades
 - Public marketing site / self-serve trial signup
 - Resident consumer app
 - Generic team chat / helpdesk inbox product
 
-YBMS is sold and operated as an enterprise system. Tenant onboarding is admin-provisioned. Commercial terms, if any, live outside this application.
+YBMS is an internal company paper trail. Tenant onboarding is admin-provisioned. Commercial terms, if any, live outside this application.
 
 ---
 
@@ -257,8 +244,8 @@ YBMS is sold and operated as an enterprise system. Tenant onboarding is admin-pr
 
 | Area | Requirement |
 |---|---|
-| Integrity | No hard deletes of tickets, assets, logs, cost lines, or audit rows |
-| Security | Supabase Auth + RLS; magic links scoped and expiring; tenant isolation in V3 |
+| Integrity | No hard deletes of tickets, timeline rows, or audit rows |
+| Security | Supabase Auth + RLS; company isolation; role limits enforced in Postgres |
 | Devices | Mobile-first field use; camera capture already established in V2 |
 | UX | Match `/docs/DESIGN_SYSTEM.md` |
 | Modularity | Components stay under 200 lines; split views under `src/components/` |
@@ -273,6 +260,6 @@ YBMS is sold and operated as an enterprise system. Tenant onboarding is admin-pr
 |---|---|---|
 | V1.0 | Incident log MVP | Complete |
 | V2.0 | Profiles, photo proof, CSV report component | Complete (CSV UI unmounted) |
-| V3.0 | Enterprise System of Record (five slices above) | Planned |
+| V3.0 | Company isolation, role permissions, audit logs + PDF, real-time office sync | In progress |
 
 Implementation order for V3 should follow `/docs/PROGRESS.md`. Billing/Stripe remains out of scope for every version on this roadmap.

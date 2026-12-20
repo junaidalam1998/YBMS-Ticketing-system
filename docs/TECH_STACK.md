@@ -21,6 +21,8 @@ This document describes the **live V2.0** application as it exists in this repos
 | `react-dom` | `^19.3.1` | `19.3.1` | DOM renderer (`createRoot`) |
 | `@supabase/supabase-js` | `^2.119.2` | `2.119.2` | Auth, Postgres queries, Storage |
 | `lucide-react` | `^1.81.0` | `1.81.0` | Icon set used in every screen |
+| `qrcode.react` | `^4.2.0` | `4.2.0` | SVG QR codes for equipment stickers |
+| `jspdf` | `^4.2.1` | `4.2.1` | Official incident dossier PDF export |
 
 `@supabase/supabase-js@2.119.2` pulls these matching clients:
 
@@ -88,7 +90,13 @@ ybms-app/
 │       ├── Login.jsx            # Email + password sign-in
 │       ├── ProfileSetup.jsx     # First-login staff profile (full name + role)
 │       ├── NewTicketModal.jsx   # Create incident + optional photo upload
-│       ├── TicketDetail.jsx     # Incident detail, photo, timeline, resolve
+│       ├── TicketDetail.jsx     # Incident detail, photo, timeline, resolve, asset history
+│       ├── AssetRegistry.jsx    # Assets & Equipment tab, add equipment, QR stickers
+│       ├── AssetForm.jsx        # Create equipment against a site
+│       ├── AssetQrSticker.jsx   # Printable QR sticker
+│       ├── AssetHistory.jsx     # Lifetime tickets for one asset
+│       ├── AssetTicketHistory.jsx # Asset history panel on ticket detail
+│       ├── NewTicketAssetFields.jsx # Site + optional equipment dropdowns
 │       └── ExportReport.jsx     # Monthly CSV export UI (implemented; not mounted in App.jsx)
 └── docs/                        # Product, schema, design, and progress documentation
 ```
