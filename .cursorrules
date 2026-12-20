@@ -1,0 +1,19 @@
+# YBMS Enterprise System of Record — Cursor Rules
+
+## Core Identity & Product Direction
+- YBMS is an enterprise-grade operational System of Record for large property management firms and commercial home service businesses (HVAC, MEP, facility maintenance).
+- Focus on long-term record-keeping, physical asset lifecycle tracking, vendor accountability, and compliance—NOT generic helpdesk chat or self-serve SaaS billing.
+- Always reference `/docs/PRD.md`, `/docs/DATABASE_SCHEMA.md`, and `/docs/PROGRESS.md` before writing code.
+
+## Tech Stack (Locked)
+- Frontend: React 18+ (Vite, JavaScript/JSX — do NOT convert to TypeScript unless requested)
+- Styling: Tailwind CSS v4 (`@import "tailwindcss";` in `src/index.css`)
+- Icons: `lucide-react`
+- Backend: Supabase (`@supabase/supabase-js` — PostgreSQL, Auth, Storage)
+
+## Strict Coding & Safety Rules
+1. **Audit Integrity**: NEVER add hard-delete (`DELETE`) actions for tickets, assets, or logs. Always use status states (`Archived`, `Invalid`, `Resolved`).
+2. **Modularity**: Keep components under 200 lines. Split complex views into clean sub-components inside `src/components/`.
+3. **Database Sync**: Whenever a feature requires new tables, columns, or RLS policies, output the exact SQL migration script clearly so it can be run in the Supabase SQL Editor, and update `/docs/DATABASE_SCHEMA.md`.
+4. **No Placeholders**: Never leave `// TODO` or partial code blocks. Output complete, working implementations.
+5. **State Tracking**: After completing any feature slice, update `/docs/PROGRESS.md`.
