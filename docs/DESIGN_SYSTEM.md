@@ -1,6 +1,6 @@
 # YBMS Design System (Live V2.0)
 
-Re-verified against the current component source on 20 December 2026. No UI files changed since the V2 commit. The live `sites` table has no screen yet, so there are no site-registry styles to extract.
+Re-verified against the current component source on 23 December 2026 for the lean paper-trail screens: company header, assignment, My Assigned Tickets, System Paper Trail, and official PDF.
 
 Extracted from the Tailwind classes currently used in:
 
@@ -433,7 +433,7 @@ Default icon size is `h-4 w-4`. Larger marks: header logo `h-5 w-5`, auth logo `
 | `Building2`, `FileText`, `Camera` | New ticket modal |
 | `ArrowLeft`, `User`, `Send`, `FileCheck2`, `Image` | Ticket detail |
 | `Download`, `Calendar` | ExportReport |
-| `ScrollText`, `FileDown` | System Paper Trail, official PDF |
+| `ScrollText`, `FileDown`, `UserPlus`, `UserCheck` | System Paper Trail, official PDF, Assign To, My Assigned Tickets |
 
 Icon color defaults to the surrounding text, or `text-slate-400` when used as a field adornment.
 
@@ -441,7 +441,7 @@ Icon color defaults to the surrounding text, or `text-slate-400` when used as a 
 
 ## 10. Copy and labeling patterns
 
-- Product voice is operational: “Log Crisis”, “Active Crises”, “Resolved Archive”, “Incident Timeline”, “Photo Proof”, “System Paper Trail”, “Print / Save Official PDF”
+- Product voice is operational: “Log Crisis”, “Active Crises”, “My Assigned Tickets”, “Resolved Archive”, “Assign To”, “Incident Timeline”, “Photo Proof”, “System Paper Trail”, “Print / Save Official PDF”
 - Reporter stamp: `{full_name} ({role})`
 - Ticket reference: `#{id}`
 - Required fields marked with `*` in `text-red-500`

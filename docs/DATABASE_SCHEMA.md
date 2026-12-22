@@ -1,6 +1,6 @@
 # YBMS Database Schema (Live)
 
-This document describes the **real** Supabase project used by the app, inspected on 21 December 2026 through the Supabase MCP after the permanent paper trail migration.
+This document describes the **real** Supabase project used by the app, inspected on 23 December 2026 through the Supabase MCP after the lean paper-trail cleanup.
 
 | Item | Live value |
 |---|---|
@@ -10,21 +10,24 @@ This document describes the **real** Supabase project used by the app, inspected
 | Postgres | 17 |
 | API URL env | `VITE_SUPABASE_URL` → `https://rardwjyrsddaqbzciwou.supabase.co` |
 
+The live product scope is company isolation, the permanent audit log, staff assignment, and office Realtime. Asset Registry, Vendor Portal, and CapEx screens are out of scope.
+
 ---
 
 ## 1. Public tables
 
-| Table | RLS | Used by client |
-|---|---|---|
-| `public.organizations` | enabled | Yes — tenant root and dossier header |
-| `public.sites` | enabled | Yes |
-| `public.assets` | enabled | Yes |
-| `public.tickets` | enabled | Yes |
-| `public.ticket_updates` | enabled | Yes |
-| `public.profiles` | enabled | Yes |
-| `public.audit_logs` | enabled | Yes — permanent paper trail and official PDF export events |
-| `public.vendors` | enabled | Yes — staff vendor directory |
-| `public.vendor_dispatches` | enabled | Yes — staff dispatch records; vendors use token RPCs |
+| Table | RLS | Rows (23 Dec 2026) | Used by client |
+|---|---|---|---|
+| `public.organizations` | enabled | 1 | Yes — tenant root and PDF header |
+| `public.sites` | enabled | 2 | Yes |
+| `public.tickets` | enabled | 2 | Yes |
+| `public.ticket_updates` | enabled | 2 | Yes |
+| `public.profiles` | enabled | 3 | Yes |
+| `public.audit_logs` | enabled | 1 | Yes — permanent paper trail and official PDF export events |
+| `public.vendors` | enabled | 1 | No — leftover from an earlier unused slice; retained because the table is not empty |
+| `public.vendor_dispatches` | enabled | 1 | No — leftover from an earlier unused slice; retained because the table is not empty |
+
+`public.assets` was empty and was dropped in `drop_empty_unused_assets_table` (`20261222210136`). `tickets.asset_id` remains as an unused nullable column with no foreign key.
 
 ```
 auth.users 1 ──── 1 profiles
@@ -33,22 +36,20 @@ auth.users 1 ──── 1 profiles
 organizations 1 ──── * profiles
 organizations 1 ──── * sites
 organizations 1 ──── * tickets
-organizations 1 ──── * assets
 organizations 1 ──── * audit_logs
 organizations 1 ──── * vendors
 organizations 1 ──── * vendor_dispatches
 
-sites 1 ──── * assets
 sites 1 ──── * tickets
-assets 1 ──── * tickets
 tickets 1 ──── * ticket_updates
 tickets 1 ──── * audit_logs
 tickets 1 ──── * vendor_dispatches
 vendors 1 ──── * vendor_dispatches
 
 tickets.photo_url → incident-photos public URL
-vendor_dispatches.proof_photo_url → incident-photos/vendor-dispatches/…
 ```
+
+Seeded company: `YBMS Operations`.
 
 ---
 
@@ -59,8 +60,6 @@ vendor_dispatches.proof_photo_url → incident-photos/vendor-dispatches/…
 | `id` | `uuid` | NO | `gen_random_uuid()` |
 | `name` | `text` | NO | — |
 | `created_at` | `timestamptz` | YES | `now()` |
-
-Seeded row: `YBMS Operations`.
 
 ### RLS
 
@@ -79,7 +78,7 @@ Seeded row: `YBMS Operations`.
 | `location` | `text` | YES | — |
 | `org_id` | `uuid` | NO | `current_staff_org_id()` | FK → `organizations.id` |
 
-RLS is enabled. Existing sites were backfilled to `YBMS Operations`.
+RLS is enabled. Existing sites belong to `YBMS Operations`. Trigger `sites_assign_org_id` fills and checks `org_id` on insert and update.
 
 ### RLS (org-scoped)
 
@@ -91,31 +90,7 @@ RLS is enabled. Existing sites were backfilled to `YBMS Operations`.
 
 ---
 
-## 4. Table: `public.assets`
-
-| Column | Type | Null | Default |
-|---|---|---|---|
-| `id` | `uuid` | NO | `gen_random_uuid()` |
-| `org_id` | `uuid` | NO | — |
-| `site_id` | `uuid` | NO | — |
-| `name` | `text` | NO | — |
-| `category` | `text` | YES | — |
-| `serial_number` | `text` | YES | — |
-| `warranty_expiry` | `date` | YES | — |
-| `qr_slug` | `text` | NO | unique |
-| `created_at` | `timestamptz` | YES | `now()` |
-
-### RLS (org-scoped)
-
-| Policy | Command | Role | Using | With check |
-|---|---|---|---|---|
-| Org staff can read assets | `SELECT` | `authenticated` | `org_id = current_staff_org_id()` | — |
-| Org staff can insert assets | `INSERT` | `authenticated` | — | `org_id = current_staff_org_id()` |
-| Org staff can update assets | `UPDATE` | `authenticated` | `org_id = current_staff_org_id()` | `org_id = current_staff_org_id()` |
-
----
-
-## 5. Table: `public.tickets`
+## 4. Table: `public.tickets`
 
 | Column | Type | Null | Default | Client usage |
 |---|---|---|---|---|
@@ -131,17 +106,17 @@ RLS is enabled. Existing sites were backfilled to `YBMS Operations`.
 | `created_at` | `timestamptz` | YES | `now()` | Yes |
 | `site_name` | `text` | YES | — | Yes |
 | `photo_url` | `text` | YES | — | Yes |
-| `assigned_to` | `text` | YES | — | Yes — set to the vendor company name on dispatch |
-| `asset_id` | `uuid` | YES | — | Yes |
-| `labor_cost` | `numeric(10,2)` | YES | `0` | Yes — captured on resolve |
-| `parts_cost` | `numeric(10,2)` | YES | `0` | Yes — captured on resolve |
-| `parts_replaced` | `text` | YES | — | Yes — captured on resolve |
-| `is_warranty_claim` | `boolean` | YES | `false` | Yes — captured on resolve |
+| `assigned_to` | `text` | YES | — | Yes — stores the assigned staff `profiles.id` |
 | `org_id` | `uuid` | NO | `current_staff_org_id()` | Yes — company that owns the ticket; FK → `organizations.id` |
+| `asset_id` | `uuid` | YES | — | No — leftover column after the empty assets table was dropped |
+| `labor_cost` | `numeric` | YES | `0` | No — leftover CapEx column |
+| `parts_cost` | `numeric` | YES | `0` | No — leftover CapEx column |
+| `parts_replaced` | `text` | YES | — | No — leftover CapEx column |
+| `is_warranty_claim` | `boolean` | YES | `false` | No — leftover CapEx column |
 
-Checks: `tickets_labor_cost_nonnegative`, `tickets_parts_cost_nonnegative`. Existing tickets were backfilled to `YBMS Operations`.
+Checks: `tickets_labor_cost_nonnegative`, `tickets_parts_cost_nonnegative`. Existing tickets belong to `YBMS Operations`. Trigger `tickets_assign_org_id` fills and checks `org_id`. Trigger `tickets_log_compliance_changes` writes an `audit_logs` row when `status`, `severity`, `assigned_to`, or `resolution_summary` changes.
 
-Trigger `tickets_log_compliance_changes` writes an `audit_logs` row when `status`, `severity`, `assigned_to`, or `resolution_summary` changes.
+Replica identity is `FULL`. `tickets` is in the `supabase_realtime` publication.
 
 ### RLS (org-scoped)
 
@@ -151,11 +126,11 @@ Trigger `tickets_log_compliance_changes` writes an `audit_logs` row when `status
 | Org staff can insert tickets | `INSERT` | `authenticated` | — | `org_id = current_staff_org_id()` |
 | Org staff can update tickets | `UPDATE` | `authenticated` | `org_id = current_staff_org_id()` | `org_id = current_staff_org_id()` |
 
-There is no DELETE policy. `authenticated` DELETE is revoked.
+There is no DELETE policy. Authenticated DELETE is not granted.
 
 ---
 
-## 6. Table: `public.ticket_updates`
+## 5. Table: `public.ticket_updates`
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -165,6 +140,8 @@ There is no DELETE policy. `authenticated` DELETE is revoked.
 | `update_text` | `text` | NO | — |
 | `created_at` | `timestamptz` | YES | `now()` |
 
+Replica identity is `FULL`. `ticket_updates` is in the `supabase_realtime` publication.
+
 ### RLS (follows parent ticket company)
 
 | Policy | Command | Role | Using | With check |
@@ -173,11 +150,9 @@ There is no DELETE policy. `authenticated` DELETE is revoked.
 | Org staff can insert ticket updates | `INSERT` | `authenticated` | — | parent `tickets.org_id = current_staff_org_id()` |
 | Org staff can update ticket updates | `UPDATE` | `authenticated` | parent `tickets.org_id = current_staff_org_id()` | parent `tickets.org_id = current_staff_org_id()` |
 
-Vendor sign-off writes a timeline row through `submit_vendor_signoff`. The public RPC is `SECURITY INVOKER` and calls a `private` `SECURITY DEFINER` implementation. Vendors never receive table grants.
-
 ---
 
-## 7. Table: `public.profiles`
+## 6. Table: `public.profiles`
 
 | Column | Type | Null | Default |
 |---|---|---|---|
@@ -185,7 +160,9 @@ Vendor sign-off writes a timeline row through `submit_vendor_signoff`. The publi
 | `email` | `text` | YES | — |
 | `full_name` | `text` | NO | — |
 | `role` | `text` | YES | `'Staff'` |
-| `org_id` | `uuid` | NO | — |
+| `org_id` | `uuid` | NO | — | FK → `organizations.id` |
+
+Trigger `profiles_assign_default_org` assigns the default company on profile insert and update.
 
 ### RLS
 
@@ -196,7 +173,7 @@ Vendor sign-off writes a timeline row through `submit_vendor_signoff`. The publi
 
 ---
 
-## 8. Table: `public.audit_logs`
+## 7. Table: `public.audit_logs`
 
 Append-only permanent paper trail.
 
@@ -207,10 +184,8 @@ Append-only permanent paper trail.
 | `ticket_id` | `integer` | YES | — | FK → `tickets.id` |
 | `actor_email` | `text` | YES | — |
 | `action` | `text` | NO | — | e.g. `ticket_fields_changed`, `dossier_exported` |
-| `details` | `jsonb` | YES | — | Payload summary kept from the earlier audit slice |
+| `details` | `jsonb` | YES | — | Payload summary |
 | `created_at` | `timestamptz` | YES | `now()` |
-
-Indexes: `audit_logs_pkey`, `audit_logs_org_id_idx`, `audit_logs_ticket_id_idx`, `audit_logs_created_at_idx`.
 
 ### RLS
 
@@ -219,46 +194,38 @@ Indexes: `audit_logs_pkey`, `audit_logs_org_id_idx`, `audit_logs_ticket_id_idx`,
 | Org staff can read audit logs | `SELECT` | `authenticated` | `org_id = current_staff_org_id()` | — |
 | Org staff can insert audit logs | `INSERT` | `authenticated` | — | `org_id = current_staff_org_id()` |
 
-There are **no UPDATE or DELETE policies**. `anon` has no table privileges. `authenticated` has `SELECT`, `INSERT`, `REFERENCES`, and `TRIGGER` only. `UPDATE`, `DELETE`, and `TRUNCATE` are revoked. Triggers `audit_logs_prevent_update` and `audit_logs_prevent_delete` raise `audit_logs is append-only`.
+There are **no UPDATE or DELETE policies**. `authenticated` has `SELECT`, `INSERT`, `REFERENCES`, and `TRIGGER` only. `UPDATE`, `DELETE`, and `TRUNCATE` are revoked from `authenticated`. Triggers `audit_logs_prevent_update` and `audit_logs_prevent_delete` raise `audit_logs is append-only`.
 
 ---
 
-## 9. Table: `public.vendors`
+## 8. Unused leftover tables
+
+These tables are **not** used by the current app. They were left in place because they still contain rows.
+
+### `public.vendors`
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | `id` | `uuid` | NO | `gen_random_uuid()` |
-| `org_id` | `uuid` | NO | — | FK → `organizations.id` |
+| `org_id` | `uuid` | NO | — |
 | `company_name` | `text` | NO | — |
 | `specialty` | `text` | YES | — |
 | `contact_phone` | `text` | YES | — |
-| `status` | `text` | NO | `'Active'` | `Active` or `Archived` |
+| `status` | `text` | NO | `'Active'` |
 | `created_at` | `timestamptz` | YES | `now()` |
 
-`status` was added so vendors can be archived. There is no DELETE policy or grant.
+Org-scoped SELECT / INSERT / UPDATE policies remain. There is no DELETE policy.
 
-### RLS (org-scoped)
-
-| Policy | Command | Role | Using | With check |
-|---|---|---|---|---|
-| Org staff can read vendors | `SELECT` | `authenticated` | `org_id = current_staff_org_id()` | — |
-| Org staff can insert vendors | `INSERT` | `authenticated` | — | `org_id = current_staff_org_id()` |
-| Org staff can update vendors | `UPDATE` | `authenticated` | `org_id = current_staff_org_id()` | `org_id = current_staff_org_id()` |
-
-`anon` has no table privileges. `authenticated` has `SELECT`, `INSERT`, and `UPDATE` only.
-
----
-
-## 10. Table: `public.vendor_dispatches`
+### `public.vendor_dispatches`
 
 | Column | Type | Null | Default |
 |---|---|---|---|
 | `id` | `uuid` | NO | `gen_random_uuid()` |
-| `org_id` | `uuid` | NO | — | FK → `organizations.id` |
-| `ticket_id` | `integer` | NO | — | FK → `tickets.id` |
-| `vendor_id` | `uuid` | NO | — | FK → `vendors.id` |
-| `access_token` | `uuid` | NO | `gen_random_uuid()` | unique magic-link token |
-| `status` | `text` | YES | `'Dispatched'` | `Dispatched`, `Completed`, or `Revoked` |
+| `org_id` | `uuid` | NO | — |
+| `ticket_id` | `integer` | NO | — |
+| `vendor_id` | `uuid` | NO | — |
+| `access_token` | `uuid` | NO | `gen_random_uuid()` |
+| `status` | `text` | YES | `'Dispatched'` |
 | `work_notes` | `text` | YES | — |
 | `proof_photo_url` | `text` | YES | — |
 | `signed_off_by` | `text` | YES | — |
@@ -267,33 +234,17 @@ There are **no UPDATE or DELETE policies**. `anon` has no table privileges. `aut
 | `revoked_at` | `timestamptz` | YES | — |
 | `created_at` | `timestamptz` | YES | `now()` |
 
-`expires_at` and `revoked_at` make magic links time-bounded and revocable. There is no DELETE policy or grant.
-
-### RLS (org-scoped)
-
-| Policy | Command | Role | Using | With check |
-|---|---|---|---|---|
-| Org staff can read vendor dispatches | `SELECT` | `authenticated` | `org_id = current_staff_org_id()` | — |
-| Org staff can insert vendor dispatches | `INSERT` | `authenticated` | — | `org_id = current_staff_org_id()` |
-| Org staff can update vendor dispatches | `UPDATE` | `authenticated` | `org_id = current_staff_org_id()` | `org_id = current_staff_org_id()` |
-
-`anon` has no table privileges. External vendors never query this table directly.
+Org-scoped SELECT / INSERT / UPDATE policies remain. There is no DELETE policy.
 
 ---
 
-## 11. Storage bucket: `incident-photos`
+## 9. Storage bucket: `incident-photos`
 
-Public bucket, 512000 byte limit, jpeg/png/webp/gif.
-
-| Policy | Command | Role | Check |
-|---|---|---|---|
-| Allow authenticated photo uploads | `INSERT` | `authenticated` | `bucket_id = 'incident-photos'` |
-| Allow public photo viewing | `SELECT` | `public` | `bucket_id = 'incident-photos'` |
-| Allow vendor dispatch proof uploads | `INSERT` | `anon` | bucket `incident-photos` and folder `vendor-dispatches` |
+Public bucket used for optional incident photo proof. Authenticated staff upload; public read remains for stored photo URLs.
 
 ---
 
-## 12. Functions and triggers
+## 10. Functions and triggers
 
 | Object | Purpose |
 |---|---|
@@ -302,19 +253,19 @@ Public bucket, 512000 byte limit, jpeg/png/webp/gif.
 | `public.assign_row_org_id()` | Before insert/update of `org_id` on `sites` and `tickets`, fills the signed-in company and rejects a mismatched company |
 | `public.log_ticket_compliance_changes()` | Inserts an audit row when `status`, `severity`, `assigned_to`, or `resolution_summary` changes |
 | `public.prevent_audit_log_mutation()` | Blocks UPDATE/DELETE on `audit_logs` |
-| `public.get_dispatch_by_token(p_token uuid)` | Public `SECURITY INVOKER` wrapper. Calls `private.get_dispatch_by_token` |
-| `public.submit_vendor_signoff(...)` | Public `SECURITY INVOKER` wrapper. Calls `private.submit_vendor_signoff` |
-| `private.get_dispatch_by_token(p_token uuid)` | `SECURITY DEFINER`. Returns a limited job payload for a valid, unexpired, unrevoked token |
-| `private.submit_vendor_signoff(...)` | `SECURITY DEFINER`. Completes the dispatch, writes a timeline note, and appends an audit row. Does not resolve the ticket |
 | `tickets_log_compliance_changes` | AFTER UPDATE trigger on `tickets` |
+| `sites_assign_org_id` / `tickets_assign_org_id` | Company assignment guards |
 | `audit_logs_prevent_update` / `audit_logs_prevent_delete` | Append-only guards |
-| `public.rls_auto_enable()` | Enables RLS on newly created `public` tables |
-
-`anon` and `authenticated` can execute the two public dispatch wrappers. Trigger helpers are not executable by API roles. Direct table access for vendors remains closed. The `private` schema is not exposed through the REST API.
 
 ---
 
-## 13. Applied migrations
+## 11. Realtime
+
+`enable_office_sync_realtime` (`20261222210128`) set replica identity `FULL` on `tickets` and `ticket_updates` and added both tables to `supabase_realtime`. The app subscribes to `postgres_changes` on those tables and reloads the company feed.
+
+---
+
+## 12. Applied migrations
 
 | Version | Name |
 |---|---|
@@ -328,50 +279,25 @@ Public bucket, 512000 byte limit, jpeg/png/webp/gif.
 | `20261220182822` | `fix_current_staff_org_id_rls_recursion` |
 | `20261220183414` | `org_isolate_sites_and_tickets` |
 | `20261220183635` | `permanent_paper_trail_audit_logs` |
+| `20261222210128` | `enable_office_sync_realtime` |
+| `20261222210136` | `drop_empty_unused_assets_table` |
 
-Vendor SQL (also runnable in the Supabase SQL Editor):
-
-```sql
-create table if not exists public.vendors (
-  id uuid primary key default gen_random_uuid(),
-  org_id uuid not null references public.organizations(id),
-  company_name text not null,
-  specialty text,
-  contact_phone text,
-  status text not null default 'Active',
-  created_at timestamptz default now()
-);
-
-create table if not exists public.vendor_dispatches (
-  id uuid primary key default gen_random_uuid(),
-  org_id uuid not null references public.organizations(id),
-  ticket_id int4 not null references public.tickets(id),
-  vendor_id uuid not null references public.vendors(id),
-  access_token uuid not null unique default gen_random_uuid(),
-  status text default 'Dispatched',
-  work_notes text,
-  proof_photo_url text,
-  signed_off_by text,
-  completed_at timestamptz,
-  expires_at timestamptz default (now() + interval '14 days'),
-  revoked_at timestamptz,
-  created_at timestamptz default now()
-);
-```
-
-The live migration also enabled org-scoped RLS, revoked anonymous table access, and added the token RPCs.
-
-Repair-cost SQL (also runnable in the Supabase SQL Editor):
+Office-sync SQL (also runnable in the Supabase SQL Editor):
 
 ```sql
-alter table public.tickets
-  add column if not exists labor_cost numeric(10,2) default 0,
-  add column if not exists parts_cost numeric(10,2) default 0,
-  add column if not exists parts_replaced text,
-  add column if not exists is_warranty_claim boolean default false;
+alter table public.tickets replica identity full;
+alter table public.ticket_updates replica identity full;
+
+alter publication supabase_realtime add table public.tickets;
+alter publication supabase_realtime add table public.ticket_updates;
 ```
 
----
+Empty assets cleanup SQL (also runnable in the Supabase SQL Editor):
+
+```sql
+alter table public.tickets drop constraint if exists tickets_asset_id_fkey;
+drop table if exists public.assets;
+```
 
 Company-isolation SQL (also runnable in the Supabase SQL Editor):
 
@@ -384,8 +310,6 @@ alter table public.sites
 alter table public.tickets
   add column if not exists org_id uuid references public.organizations(id);
 ```
-
-The live migration also created `organizations` if missing, backfilled `profiles`, `sites`, and `tickets` into `YBMS Operations`, and replaced open staff policies with company-scoped SELECT / INSERT / UPDATE.
 
 Paper-trail SQL (also runnable in the Supabase SQL Editor):
 
@@ -402,14 +326,15 @@ create table if not exists public.audit_logs (
 alter table public.audit_logs enable row level security;
 ```
 
-The live migration also kept the `details` payload column, allowed authenticated SELECT and INSERT only, blocked UPDATE and DELETE, and attached the ticket change trigger.
+The live paper-trail migration also kept the `details` payload column, allowed authenticated SELECT and INSERT only, blocked UPDATE and DELETE, and attached the ticket change trigger.
 
 ---
 
-## 14. Remaining gaps
+## 13. Remaining gaps
 
 | Object | Status |
 |---|---|
 | Role-permission RLS beyond company membership | Later V3 slice |
-| Realtime publication for company ticket feeds | Later V3 slice |
 | Full multi-tenant admin provisioning | Later V3 slice |
+| Unused leftover `vendors` / `vendor_dispatches` rows | Retained; not empty, so not dropped |
+| Unused leftover ticket cost / `asset_id` columns | Retained; unused by the current client |

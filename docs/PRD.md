@@ -2,11 +2,11 @@
 
 **Product:** YBMS — internal company incident paper trail  
 **Audience:** Property management firms and commercial facility operators that need a durable staff record of site incidents  
-**Live version documented here:** V2.0 complete; V3.0 in progress  
+**Live version documented here:** V2.0 complete; V3.0 paper-trail slices in progress  
 **Live backend:** Supabase project YBMS DBMS (`rardwjyrsddaqbzciwou`)  
-**Document date:** 21 December 2026
+**Document date:** 23 December 2026
 
-YBMS is an **internal company incident paper trail**. Staff log what happened, who reported it, what was done, and how it closed. The V3 product is limited to company isolation, role permissions, unchangeable audit logs with PDF export, and real-time office sync. Generic helpdesk chat, self-serve SaaS billing, asset registries, vendor magic links, and CapEx dashboards are outside this roadmap.
+YBMS is an **internal company incident paper trail**. Staff log what happened, who reported it, who owns the follow-up, what was done, and how it closed. The V3 product is limited to company isolation, role permissions, unchangeable audit logs with PDF export, real-time office sync, and staff assignment. Generic helpdesk chat, self-serve SaaS billing, asset registries, vendor magic links, and CapEx dashboards are outside this roadmap.
 
 ---
 
@@ -15,11 +15,13 @@ YBMS is an **internal company incident paper trail**. Staff log what happened, w
 Building staff log site failures (pumps, lifts, generators, electrical, water) and need a durable record of:
 
 - What happened, where, and how severe it was
-- Who reported it and what field updates followed
+- Who reported it and which staff member is assigned
+- What field updates followed
 - Photo proof from the site
 - How it was resolved, including root cause
+- A system paper trail that cannot be quietly rewritten
 
-V1 and V2 delivered that incident log for a single staff group. V3 turns the same log into a company-scoped paper trail: each firm sees only its own sites and tickets, roles limit what staff can do, history cannot be quietly rewritten, and the office feed stays current without a manual refresh.
+V1 and V2 delivered that incident log for a single staff group. V3 turns the same log into a company-scoped paper trail: each firm sees only its own sites and tickets, history cannot be quietly rewritten, assigned work is visible to the owner, and the office feed stays current without a manual refresh.
 
 ---
 
@@ -29,12 +31,12 @@ Live roles, chosen during Profile Setup:
 
 | Role | Intended use |
 |---|---|
-| Building Manager | Site oversight, incident logging, resolution |
+| Building Manager | Site oversight, incident logging, assignment, resolution |
 | Caretaker | On-site reporting and updates |
 | Technician | Field diagnosis and repair notes |
 | Admin | Staff administration and company membership |
 
-Access is **admin-provisioned staff login**. The login screen has no public registration. A local demo workspace is available for walkthroughs; it uses sample data on the device and does not write to the live operations record.
+Access is **admin-provisioned staff login**. The login screen has no public registration.
 
 V2 stores role on `profiles` and stamps it onto tickets and timeline notes. V3 uses that role to restrict actions. Screens are not yet fully role-gated until the Role Permissions slice ships.
 
@@ -118,29 +120,20 @@ Git: `66c6910` — *V2: Added photo uploads, staff profiles, and monthly CSV rep
 - No company isolation, role-gated screens, PDF dossiers, or live office sync
 - No hard deletes
 - `In Progress` badge styles exist; no control writes that status
-- Create-ticket still stores a free-text `site_name`; the live `sites` table is unused by the V2 UI
-
-### 4.5 Live database facts that V2 does not yet use
-
-Inspected from the live YBMS DBMS project:
-
-- Table `public.sites` (`id`, `name`, `location`) with `tickets.site_id` foreign key
-- Ticket column `assigned_to`
-- `sites` RLS is enabled
-- Storage bucket `incident-photos` is public, 500 KB max, jpeg/png/webp/gif only
-
-These objects are documented in `/docs/DATABASE_SCHEMA.md`.
 
 ---
 
-## 5. Current product boundaries (V2)
+## 5. Current product boundaries
 
 In scope today:
 
 - Staff authentication
 - Profile completion
-- Create, list, search, inspect, update, and resolve incidents
+- Company-scoped incident list, search, create, inspect, update, and resolve
 - Optional photo proof
+- Staff assignment and **My Assigned Tickets**
+- Permanent System Paper Trail and official PDF export
+- Real-time office sync for tickets and timeline updates
 - CSV export logic (unmounted)
 
 Out of scope today:
@@ -149,13 +142,13 @@ Out of scope today:
 - In-app chat
 - Payments
 - Native mobile apps
-- Multi-organization tenancy
+- Asset registries, vendor portals, and CapEx dashboards
 
 ---
 
 ## 6. V3.0 — Internal company incident paper trail
 
-V3 keeps the V2 incident log as the operational core and adds four slices. Each slice must preserve audit integrity: **no hard-delete of tickets, timeline rows, or logs**. Use status states such as `Archived`, `Invalid`, and `Resolved`.
+V3 keeps the V2 incident log as the operational core and adds the slices below. Each slice must preserve audit integrity: **no hard-delete of tickets, timeline rows, or logs**. Use status states such as `Archived`, `Invalid`, and `Resolved`.
 
 Stack remains locked: React (Vite, JSX), Tailwind CSS v4, lucide-react, Supabase.
 
@@ -172,6 +165,7 @@ Requirements:
 - Only authenticated staff whose `profiles.org_id` matches the row can view sites and view or log tickets
 - Cross-company reads and writes fail closed
 - The signed-in company name appears in the app header
+- New sites and tickets attach the signed-in `org_id`
 - No public self-serve signup; admins provision staff into a company
 
 Success: Firm A staff never see Firm B sites or tickets, and every staff session shows the company they belong to.
@@ -198,28 +192,31 @@ Success: a caretaker can open and update a crisis, and only a manager or admin c
 
 Requirements:
 
-- Append-only audit log for record-relevant events (create, status change, assignment, resolution, membership changes)
-- Each entry stores actor, timestamp, entity, action, and payload summary
-- Audit rows are never updated or deleted from the application
-- **PDF Incident Dossier** for a single ticket: header facts, photo proof, timeline, resolution, and audit excerpt
-- Dossier generation is itself an audited event
+- Append-only `audit_logs` (`id`, `org_id`, `ticket_id`, `actor_email`, `action`, `created_at`)
+- Authenticated staff can SELECT and INSERT only; UPDATE and DELETE are blocked
+- A PostgreSQL trigger logs changes to ticket `status`, `severity`, `assigned_to`, and `resolution_summary`
+- Ticket Detail shows the chronological System Paper Trail
+- **Print / Save Official PDF** exports header facts, timeline, resolution, assignment, and audit excerpt
+- Dossier generation is itself an audited event (`dossier_exported`)
 - Existing timeline notes remain; the audit log is the system-level trail beside them
 
 Success: an owner or inspector can download a dossier and reconcile it against an immutable event log.
 
-### 6.4 Real-Time Office Sync
+### 6.4 Real-Time Office Sync + Staff Assignment
 
-**Goal:** The office feed stays current while field staff log and update incidents.
+**Goal:** The office feed stays current, and each incident has a named owner inside the company.
 
 Requirements:
 
-- The incident feed, ticket detail, and timeline subscribe to company-scoped changes
+- The incident feed, ticket detail, and timeline subscribe to Supabase Realtime `postgres_changes` on `tickets` and `ticket_updates`
 - A ticket created or updated by one staff member appears for other signed-in staff in the same company without a manual refresh
-- Sync respects company isolation and role permissions
+- Ticket Detail has an **Assign To** dropdown populated from `profiles` in the same `org_id`
+- Assignment writes `tickets.assigned_to` and is recorded on the paper trail
+- The dashboard has a **My Assigned Tickets** tab
+- Sync respects company isolation
 - A dropped connection recovers by reloading the current company feed
-- Demo mode may stay local; live staff sessions use Supabase Realtime
 
-Success: a manager in the office sees a caretaker’s new crisis and later resolution without reloading the page.
+Success: a manager in the office sees a caretaker’s new crisis, assignment, and later resolution without reloading the page.
 
 ---
 
@@ -260,6 +257,6 @@ YBMS is an internal company paper trail. Tenant onboarding is admin-provisioned.
 |---|---|---|
 | V1.0 | Incident log MVP | Complete |
 | V2.0 | Profiles, photo proof, CSV report component | Complete (CSV UI unmounted) |
-| V3.0 | Company isolation, role permissions, audit logs + PDF, real-time office sync | In progress |
+| V3.0 | Company isolation, role permissions, audit logs + PDF, real-time office sync, staff assignment | In progress |
 
 Implementation order for V3 should follow `/docs/PROGRESS.md`. Billing/Stripe remains out of scope for every version on this roadmap.
